@@ -17,7 +17,8 @@
 //!    "who has this address?" for every address, and every real device
 //!    answered, even ones whose firewall ignores us. The operating system
 //!    keeps those answers in its ARP table, which also gives each device's
-//!    hardware (MAC) address. Then we ask for device names (`names.rs`).
+//!    hardware (MAC) address. From that we look up who made each device
+//!    (`maker.rs`), then ask for device names (`names.rs`).
 //! 5. **Write the report** (`report.rs`). One entry per device, with open
 //!    ports explained and the risky ones flagged.
 //!
@@ -26,6 +27,7 @@
 
 pub mod arp;
 pub mod error;
+pub mod maker;
 pub mod names;
 pub mod network;
 pub mod ports;

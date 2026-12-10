@@ -12,6 +12,7 @@ use std::net::Ipv4Addr;
 use serde::Serialize;
 
 use crate::arp::{MacAddr, Neighbor};
+use crate::maker;
 use crate::ports::{self, Concern};
 use crate::probe::HostProbe;
 use crate::subnet::Subnet;
@@ -30,6 +31,8 @@ pub struct OpenPort {
 pub struct Device {
     pub ip: Ipv4Addr,
     pub mac: Option<MacAddr>,
+    /// The company that made the network hardware, like "Apple".
+    pub maker: Option<String>,
     pub name: Option<String>,
     /// "this PC" or "router", when we know.
     pub role: Option<&'static str>,
@@ -109,6 +112,7 @@ pub fn build_devices(
     for device in devices.values_mut() {
         device.name = names.get(&device.ip).cloned();
         device.private_mac = device.mac.is_some_and(|m| m.is_randomized());
+        device.maker = device.mac.and_then(maker::lookup);
     }
     devices.into_values().collect()
 }
@@ -119,6 +123,7 @@ fn entry(devices: &mut BTreeMap<u32, Device>, ip: Ipv4Addr) -> &mut Device {
     devices.entry(u32::from(ip)).or_insert_with(|| Device {
         ip,
         mac: None,
+        maker: None,
         name: None,
         role: None,
         private_mac: false,
@@ -165,7 +170,14 @@ pub fn render_text(report: &ScanReport) -> String {
             (None, None) => "unknown device".to_string(),
         };
         let mac = d.mac.map(|m| m.to_string()).unwrap_or_default();
-        let line = format!("  {:<15}  {:<32}  {}", d.ip.to_string(), label, mac);
+        let made_by = d.maker.as_deref().unwrap_or("");
+        let line = format!(
+            "  {:<15}  {:<26}  {:<24}  {}",
+            d.ip.to_string(),
+            label,
+            made_by,
+            mac
+        );
         let _ = writeln!(out, "{}", line.trim_end());
         if d.private_mac {
             let _ = writeln!(
@@ -273,6 +285,11 @@ mod tests {
                 ip: ip("192.168.1.40"),
                 mac: mac("3a:1f:00:aa:bb:cc"),
             },
+            // A factory address from one of Apple's blocks.
+            Neighbor {
+                ip: ip("192.168.1.50"),
+                mac: mac("00:03:93:01:02:03"),
+            },
             // Outside the scanned range: left out.
             Neighbor {
                 ip: ip("10.0.0.5"),
@@ -307,6 +324,8 @@ mod tests {
         assert_eq!(devices[1].mac, Some(mac("10:20:30:40:50:60")));
         assert_eq!(devices[2].name.as_deref(), Some("My-iPhone"));
         assert!(devices[2].private_mac);
+        assert_eq!(devices[2].maker, None, "private addresses have no maker");
+        assert_eq!(devices[3].maker.as_deref(), Some("Apple"));
         assert!(devices[2].open_ports.is_empty());
     }
 
@@ -338,6 +357,7 @@ mod tests {
         assert!(text.contains("private Wi-Fi address"));
         assert!(text.contains("! 192.168.1.50 port 23 (Telnet)"));
         assert!(text.contains("What the open ports mean"));
+        assert!(text.contains("Apple"));
     }
 
     #[test]

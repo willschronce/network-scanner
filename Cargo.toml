@@ -28,6 +28,11 @@ dns-lookup = "4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Oui-data: the IEEE's official list of which company owns each block of
+# MAC addresses, built into the program. Lets the report say "Apple" or
+# "TP-Link" for devices that don't give a name.
+oui-data = "0.2"
+
 # The program you run is called `netscan`.
 [[bin]]
 name = "netscan"
