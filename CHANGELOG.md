@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- Results page: each scan is saved as a self-contained HTML report in
+  `Documents\netscan` (or the folder given with `--output`) and opened in
+  the default browser. It has a summary, findings, changes since the last
+  scan, a sortable and searchable device table, and a port glossary.
+- Change detection: devices that are new, gone or moved, and ports that
+  opened or closed since the previous scan of the same network.
+- Device types: a best guess at what each device is, from its open ports,
+  name and maker.
+- `netscan label MAC "Name"` to give a device your own name, and
+  `netscan devices` to list remembered devices.
+- Options `--output`, `--no-open`, `--no-report` and `--text`.
+- Project roadmap in `docs/ROADMAP.md`.
+
+### Changed
+
+- The console shows a progress bar and a short summary; the full listing
+  moved to the results page (or `--text`).
+- The memory file is now format version 2, adding scan counts, open ports
+  and your own names. Version 1 files load without changes.
+- JSON output gains `version`, `scanned_at`, each device's `kind` and
+  `nickname`, and change details under `history`.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
@@ -46,6 +72,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Hostname lookup, randomized-MAC detection, text and JSON output.
 - Single self-contained `netscan.exe` for Windows, published by CI.
 
+[0.4.0]: https://github.com/willschronce/network-scanner/releases/tag/v0.4.0
 [0.3.0]: https://github.com/willschronce/network-scanner/releases/tag/v0.3.0
 [0.2.0]: https://github.com/willschronce/network-scanner/releases/tag/v0.2.0
 [0.1.0]: https://github.com/willschronce/network-scanner/releases/tag/v0.1.0

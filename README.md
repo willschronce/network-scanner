@@ -4,10 +4,14 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A free, open-source tool that lists every device on your home network,
-identifies who made each one, and flags anything suspicious: a device
-impersonating your router, risky services such as an unencrypted Telnet
-login on an old camera, hardware addresses no manufacturer owns, and devices
-that weren't there the last time you scanned.
+works out what each one is and who made it, and flags anything suspicious:
+a device impersonating your router, risky services such as an unencrypted
+Telnet login on an old camera, hardware addresses no manufacturer owns, and
+devices that weren't there the last time you scanned.
+
+Each scan is saved as a results page that opens in your browser, and
+netscan remembers your network between scans, so it can tell you what
+changed.
 
 Written in Rust. Runs on Windows and Linux as a single executable, and needs
 no administrator rights. macOS support is included but not yet tested in CI.
@@ -17,8 +21,9 @@ no administrator rights. macOS support is included but not yet tested in CI.
 **Windows:** download
 [netscan.exe](https://github.com/willschronce/network-scanner/releases/latest/download/netscan.exe)
 from the [latest release](https://github.com/willschronce/network-scanner/releases/latest)
-and double-click it. The scan takes 10 to 30 seconds, and the window stays
-open until you press Enter. Nothing to install.
+and double-click it. The scan takes 10 to 30 seconds. The results open in
+your browser and are saved in `Documents\netscan`, one page per scan.
+Nothing to install.
 
 Because the executable isn't code-signed, Windows SmartScreen may show
 "Windows protected your PC" the first time. Choose **More info**, then
@@ -26,60 +31,43 @@ Because the executable isn't code-signed, Windows SmartScreen may show
 
 **macOS and Linux:** build from source (see [Building from source](#building-from-source)).
 
-## Example
+## What you get
+
+**A results page** for every scan, saved as a single HTML file and opened in
+your default browser:
+
+- **Summary:** how many devices, how many findings by severity, how many are
+  new since the last scan.
+- **Findings:** each suspicious thing, what it means and what to do about it.
+- **Changes since the last scan:** devices that joined, left or moved to a
+  new address, and ports that opened or closed.
+- **Devices:** a sortable, searchable table with each device's type, name,
+  address, maker, hardware address and open ports.
+- **What the open ports mean:** a plain-language glossary.
+
+The page works offline, loads nothing from the internet, and can be kept or
+shared as a record.
+
+**A short summary in the console:**
 
 ```
-Network scan of 192.168.1.0/24
-From this PC (192.168.1.23) on "Wi-Fi"
-Checked 254 addresses on 25 ports in 14.2 seconds.
+netscan 0.4.0: scanning 192.168.1.0/24 (254 addresses, 25 ports)
+  [##############################] 100% done
 
-Found 4 devices:
-
-  192.168.1.1      router                      TP-LINK                   a4:2b:b0:11:22:33
-                   open: 53 DNS, 80 HTTP, 443 HTTPS
-
-  192.168.1.23     this PC (DESKTOP-4F2K)      Intel Corporate           8c:8d:28:40:50:60
-                   open: 135 MS-RPC, 139 NetBIOS, 445 SMB
-
-  192.168.1.40     My-iPhone                                             3a:1f:00:aa:bb:cc
-                   uses a private Wi-Fi address, so probably a phone, tablet or laptop
-                   open: 62078 iPhone sync
-
-  192.168.1.50     unknown device                                        0c:ff:ff:56:78:9a
-                   open: 23 Telnet, 554 RTSP
-
-Compared with 3 devices remembered from earlier scans: 1 new.
-
+Found 5 devices on 192.168.1.0/24 in 14.2 seconds.
 Findings: 1 high, 2 medium, 1 low
-
   HIGH    192.168.1.50     Telnet is open (port 23)
-          Old remote login with no encryption at all. Should almost never be
-          open.
-          What to do: Turn Telnet off in the device's settings and update its
-          firmware. If it can't be turned off, consider replacing the device.
-
   MEDIUM  192.168.1.50     RTSP is open (port 554)
-          A camera's video stream. Check that it asks for a password.
-          What to do: Make sure the camera requires a password, and change it
-          from the factory default.
-
   MEDIUM  192.168.1.50     New since your last scan
-          This is a device with no name or known maker, and it wasn't here the
-          last time you scanned.
-          What to do: If you recognize it, there's nothing to do; it'll be
-          remembered from now on. If not, check your router's list of connected
-          devices and consider changing your Wi-Fi password.
-
   LOW     192.168.1.50     Hardware address not registered to any maker
-          The first half of 0c:ff:ff:56:78:9a isn't in the IEEE registry of
-          manufacturers, so the address may be made up. Virtual machines and
-          some low-cost devices also do this.
-          What to do: If you don't recognize this device, look for it in your
-          router's list of connected devices.
-...
+Changes since the last scan: 1 new, 0 gone, 0 moved, 0 ports opened, 0 closed.
+
+Full report: C:\Users\you\Documents\netscan\netscan-2026-12-10-1528.html
+Opening it in your browser.
 ```
 
-*(Illustrative output; addresses are made up.)*
+*(Illustrative output; addresses are made up.)* Use `--text` for the full
+listing in the console instead.
 
 ## Responsible use
 
@@ -114,12 +102,17 @@ netscan enforces this in code:
 5. **Identify makers.** Look up the first three bytes of each MAC address in
    the IEEE's registry of address blocks, bundled at build time, to name the
    hardware manufacturer. (`src/maker.rs`)
-6. **Resolve names.** Reverse-resolve hostnames in parallel and merge all
-   sources into one record per device. (`src/names.rs`, `src/report.rs`)
-7. **Look for anything suspicious.** Run the checks described below, compare
-   the device list with the one saved after the previous scan, and print
-   each finding with a severity, an explanation and advice.
-   (`src/findings.rs`, `src/history.rs`)
+6. **Resolve names and guess types.** Reverse-resolve hostnames in parallel,
+   merge all sources into one record per device, and guess each device's
+   type from its open ports, name and maker. (`src/names.rs`,
+   `src/report.rs`, `src/kind.rs`)
+7. **Compare with memory.** Load the saved history of this network, work out
+   what changed, apply your own device names, and save the update.
+   (`src/history.rs`)
+8. **Look for anything suspicious.** Run the checks described below and give
+   each finding a severity, an explanation and advice. (`src/findings.rs`)
+9. **Report.** Print a summary, write the results page and open it.
+   (`src/html.rs`, `src/output.rs`)
 
 ### What netscan flags
 
@@ -134,19 +127,29 @@ netscan enforces this in code:
 
 A finding is a prompt to check, not proof of an attack.
 
-### Known devices
+### Memory
 
-To spot new devices, netscan saves the MAC addresses it finds, with their
-last IP address, name and maker, to a small JSON file on your computer:
+netscan keeps a small JSON file on your computer with what it has seen on
+each network: every device's hardware address, last IP address, name, maker,
+open ports, when it was first and last seen and how many scans it appeared
+in, plus any name you gave it.
 
 - Windows: `%LOCALAPPDATA%\netscan\known-devices.json`
 - macOS: `~/Library/Application Support/netscan/known-devices.json`
 - Linux: `~/.local/share/netscan/known-devices.json`
 
-Each network is kept separately, keyed by the router's MAC address. The
-first scan of a network records it without flagging anything. The file never
-leaves your computer; delete it to start over, or pass `--no-history` to
-skip this feature.
+Each network is kept separately, keyed by the router's hardware address. The
+first scan of a network records it without flagging anything; later scans
+report what changed. Give a device your own name, shown in every future
+report, with:
+
+```
+netscan label a4:2b:b0:11:22:33 "Living room TV"
+```
+
+`netscan devices` lists everything remembered. The file never leaves your
+computer; delete it to start over, or pass `--no-history` to skip memory for
+a scan.
 
 ### Why no administrator rights?
 
@@ -159,16 +162,24 @@ TCP only.
 ## Usage
 
 ```
-netscan                          scan the network this computer is on
+netscan                          scan, save the results page and open it
 netscan --list-networks          list network adapters without scanning
 netscan --network "Ethernet"     scan a specific adapter's network
 netscan --target 192.168.1.40    probe a single device
 netscan --target 192.168.1.0/24  scan a chosen private range
 netscan --ports 22,80,8000-8100  probe a custom port list
-netscan --json                   machine-readable JSON output
+netscan --output D:\scans        save the results page somewhere else
+netscan --no-open                save the results page without opening it
+netscan --no-report              show the summary only; save no page
+netscan --text                   print the full report in the console
+netscan --json                   machine-readable JSON on standard output
 netscan --no-names               skip hostname lookups
-netscan --no-history             don't save or compare known devices
+netscan --no-history             don't use or update netscan's memory
 netscan --timeout-ms 1000        wait longer for slow devices
+
+netscan label MAC "Name"         give a device your own name
+netscan label MAC --clear        remove that name
+netscan devices                  list remembered devices
 netscan --help                   full option reference
 ```
 
@@ -179,6 +190,8 @@ netscan --help                   full option reference
 - **Sleeping devices can be missed.** Phones and IoT devices often doze;
   running a second scan usually finds more.
 - **Hostnames depend on the router** and are often unavailable.
+- **Device types are guesses.** They come from open ports, names and makers,
+  and are labelled as guesses. Your own names always take priority.
 - **Randomized MAC addresses.** Phones and laptops use a per-network random
   MAC. Most keep it fixed for each network, but some change it periodically,
   so the same phone can occasionally be flagged as new. netscan detects these
@@ -209,11 +222,12 @@ machine without extra installs.
 
 ## Testing
 
-54 automated tests cover subnet math and the safety rules, port-list
+75 automated tests cover subnet math and the safety rules, port-list
 parsing, ARP table parsing for Windows, macOS and Linux output formats, maker
-lookup, every suspicious-device check, the known-devices file, report
-generation, real TCP probes against listeners on localhost, and the
-command-line interface. GitHub Actions runs them on Windows and Linux for
+lookup, device-type guessing, every suspicious-device check, the memory file
+and change detection, the results page (including HTML escaping of
+untrusted device names), real TCP probes against listeners on localhost,
+and the command-line interface. GitHub Actions runs them on Windows and Linux for
 every push, along with `cargo fmt` and `cargo clippy` checks. When the version in `Cargo.toml` changes, the workflow builds
 `netscan.exe` and publishes it as a new release.
 
@@ -228,6 +242,7 @@ network-scanner/
 ├── Cargo.toml              package manifest and release build settings
 ├── CHANGELOG.md            notable changes in each release
 ├── LICENSE                 MIT licence
+├── docs/ROADMAP.md         planned features and project limits
 ├── .cargo/config.toml      static C runtime for the Windows build
 ├── .github/workflows/      CI: lint, test on Windows and Linux, release netscan.exe
 ├── src/
@@ -240,9 +255,12 @@ network-scanner/
 │   ├── arp.rs              cross-platform ARP table parsing
 │   ├── maker.rs            hardware maker lookup from the IEEE registry
 │   ├── names.rs            reverse DNS lookups with a deadline
+│   ├── kind.rs             device-type guessing
 │   ├── findings.rs         suspicious-device checks, severities and advice
-│   ├── history.rs          the known-devices file and new-device detection
-│   ├── report.rs           merging results; text and JSON output
+│   ├── history.rs          netscan's memory and change detection
+│   ├── report.rs           merging results; console, text and JSON output
+│   ├── html.rs             the self-contained results page
+│   ├── output.rs           saving and opening the results page
 │   └── error.rs            error types with actionable messages
 └── tests/
     ├── probe_tests.rs      real connections, to localhost only
@@ -257,9 +275,10 @@ MA-M, MA-S, CID and IAB registries, via the
 
 ## Roadmap
 
-- Save a full report to a file (HTML or CSV) for sharing.
-- Notice when the router's own MAC address changes between scans.
-- A small desktop or web front end for the results.
+Planned next: identifying devices by model through mDNS and UPnP, a watch
+mode that notifies you when a new device joins, router-specific checks, and
+a desktop app. See [docs/ROADMAP.md](docs/ROADMAP.md) for the full plan and
+the limits the project keeps on purpose.
 
 ## License
 
