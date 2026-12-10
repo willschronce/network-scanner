@@ -1,12 +1,29 @@
-# netscan: see what's on your home network
+# netscan
 
-A small command-line tool that lists the devices on your own home network
-(Wi-Fi or Ethernet) and checks each one for open ports, flagging the ones
-worth a second look, like an old unencrypted Telnet login on a cheap camera.
+[![Build and test](https://github.com/willschronce/network-scanner/actions/workflows/build.yml/badge.svg)](https://github.com/willschronce/network-scanner/actions/workflows/build.yml)
 
-It's written in Rust, runs on Windows, macOS and Linux, and **needs no admin
-rights**: it only makes ordinary connections, the same kind a web browser
-makes, and reads lists the operating system already keeps.
+A command-line tool that lists the devices on your home network and checks
+each one for open ports, flagging services that deserve a second look, such
+as an unencrypted Telnet login on an old camera.
+
+Written in Rust. Runs on Windows, macOS and Linux as a single executable, and
+needs no administrator rights.
+
+## Download
+
+**Windows:** download
+[netscan.exe](https://github.com/willschronce/network-scanner/releases/latest/download/netscan.exe)
+from the [latest release](https://github.com/willschronce/network-scanner/releases/latest)
+and double-click it. The scan takes 10 to 30 seconds, and the window stays
+open until you press Enter. Nothing to install.
+
+Because the executable isn't code-signed, Windows SmartScreen may show
+"Windows protected your PC" the first time. Choose **More info**, then
+**Run anyway**.
+
+**macOS and Linux:** build from source (see [Building from source](#building-from-source)).
+
+## Example
 
 ```
 Network scan of 192.168.1.0/24
@@ -34,210 +51,129 @@ Worth a look (2):
 ...
 ```
 
-*(Example output with made-up addresses.)*
+*(Illustrative output; addresses are made up.)*
 
-## Download and run (Windows)
+## Responsible use
 
-1. Go to this repository's **Releases** page (on the right side of the main
-   page) and download **netscan.exe**. It's a single file: no installer, no
-   admin rights, nothing else needed.
-2. **Double-click it.** A window opens, scans your network for 10 to 30
-   seconds, shows the report and waits for you to press Enter.
+Only scan networks you own or have explicit permission to scan. Scanning
+other networks, including school, work or public Wi-Fi, can violate their
+policies and, in some places, the law.
 
-   Or, for the options below, open PowerShell in the folder where it is and
-   run `.\netscan.exe --help`.
+netscan enforces this in code:
 
-Windows may show **"Windows protected your PC"** the first time, because the
-file isn't signed with a paid certificate. Click **More info**, then **Run
-anyway**. Only do that for a copy you downloaded from this repository's
-Releases page.
-
-To build it yourself instead: install Rust, then run `cargo build --release`.
-The file appears at `target\release\netscan.exe`.
-
-## Only scan networks you own
-
-Use this on your own home network, or one you have clear permission to scan.
-Scanning other people's networks, including school, work, dorm or cafe Wi-Fi,
-can break their rules and in some places the law, even if you mean no harm.
-
-The tool is built to stay on your own network:
-
-- It only scans **private** addresses (10.x.x.x, 172.16-31.x.x, 192.168.x.x
-  and 169.254.x.x), which home routers hand out and the internet never
-  routes. Anything else is refused, even if you type it in.
-- It scans **at most 1024 addresses**. A home network is 254.
-- If the network you're on is bigger than a home network (common on campus
-  and office Wi-Fi), it only looks at the 254 addresses around your PC and
-  tells you so.
-- It only knocks on a short list of ports and never sends any data.
+- Only **private** IPv4 ranges are accepted (10.0.0.0/8, 172.16.0.0/12,
+  192.168.0.0/16 and 169.254.0.0/16). Public addresses are refused, including
+  ones passed with `--target`.
+- At most **1,024 addresses** per scan. A typical home network has 254.
+- If the local network is larger than a /24, as is common on campus and
+  office networks, only the /24 around this computer is scanned, with a
+  notice.
+- Only a short list of ports is probed, and no data is ever sent.
 
 ## How it works
 
-1. **Find your network.** Ask the operating system which adapter it uses to
-   reach the internet, the address it got (like `192.168.1.23`) and the size
-   of the network (like `/24`). See `src/network.rs` and `src/subnet.rs`.
-2. **Check it's safe to scan.** Private addresses only, 1024 at most.
-3. **Knock on doors.** Try to connect to 25 common ports on every address,
-   256 at a time, waiting half a second for each. A connection means the port
-   is **open**. See `src/probe.rs` and `src/ports.rs`.
-4. **Read the ARP table.** Before your PC can knock on `192.168.1.40`, it
-   asks the whole network "who has 192.168.1.40?", and every real device
-   answers, *even one whose firewall ignores every port*. The operating
-   system keeps those answers, with each device's hardware (MAC) address, in
-   its ARP table, which any user can read. That's how quiet devices still show
-   up. See `src/arp.rs`.
-5. **Name and report.** Ask for device names, merge everything into one entry
-   per device, explain each open port and flag the risky ones. See
-   `src/names.rs` and `src/report.rs`.
+1. **Find the local network.** Ask the operating system which adapter holds
+   the default route, its IPv4 address and prefix length, and the gateway.
+   (`src/network.rs`, `src/subnet.rs`)
+2. **Validate the target** against the private-only and size rules above.
+3. **Probe ports.** Attempt a TCP connection to 25 common ports on every
+   address, 256 at a time, with a 500 ms timeout. A completed handshake means
+   the port is open. (`src/probe.rs`, `src/ports.rs`)
+4. **Read the ARP table.** Each connection attempt makes the OS resolve the
+   target's MAC address with ARP, and hosts answer ARP even when their
+   firewall drops every port. Reading the OS's ARP cache afterwards reveals
+   those otherwise silent devices and their MAC addresses. (`src/arp.rs`)
+5. **Resolve names and report.** Reverse-resolve hostnames in parallel, merge
+   all sources into one record per device, describe each open port and flag
+   risky ones. (`src/names.rs`, `src/report.rs`)
 
-## Does it need admin rights?
+### Why no administrator rights?
 
-No. Tools like nmap send hand-made network packets, which needs admin rights
-(and on Windows, an extra driver). netscan only uses normal connections and
-reads the ARP table, which any user can do. The trade-off: it's a bit slower,
-and it can only check TCP ports, not UDP.
+Scanners such as nmap craft raw packets, which requires administrator rights
+and, on Windows, a packet-capture driver. netscan uses only ordinary TCP
+connections and the OS's existing ARP cache, so any user can run it. The
+trade-offs are speed and scope: it's slower than a raw SYN scan and covers
+TCP only.
 
-## Using it
+## Usage
 
 ```
-netscan                          scan the network this PC is on
-netscan --list-networks          show this PC's adapters, no scan
+netscan                          scan the network this computer is on
+netscan --list-networks          list network adapters without scanning
 netscan --network "Ethernet"     scan a specific adapter's network
-netscan --target 192.168.1.40    check just one device
-netscan --target 192.168.1.0/24  scan a range you choose (private only)
-netscan --ports 22,80,8000-8100  check different ports
-netscan --json                   print the result as JSON
-netscan --no-names               skip name lookups
+netscan --target 192.168.1.40    probe a single device
+netscan --target 192.168.1.0/24  scan a chosen private range
+netscan --ports 22,80,8000-8100  probe a custom port list
+netscan --json                   machine-readable JSON output
+netscan --no-names               skip hostname lookups
 netscan --timeout-ms 1000        wait longer for slow devices
-netscan --help                   everything above, explained
+netscan --help                   full option reference
 ```
 
-While you're working on the code, run it with `cargo run --` in front, like
-`cargo run -- --list-networks`.
+## Limitations
 
-## What it can't tell you
+- **No open ports is not the same as secure.** It only means nothing answered
+  on the probed ports during the scan.
+- **Sleeping devices can be missed.** Phones and IoT devices often doze;
+  running a second scan usually finds more.
+- **Hostnames depend on the router** and are often unavailable.
+- **Randomized MAC addresses.** Phones and laptops use a per-network random
+  MAC, so the same device can appear new over time. netscan detects these and
+  labels them.
+- **IPv4 and TCP only.** No IPv6 or UDP.
+- **Closed ports on Windows.** Windows retries a refused connection for about
+  two seconds, longer than the default timeout, so closed ports read as
+  unanswered. Device discovery is unaffected because it relies on ARP.
 
-- **"No open ports" doesn't mean safe.** It only means nothing answered on the
-  ports checked, during the scan.
-- **Sleeping devices may be missing.** Phones and smart plugs often doze and
-  don't answer. Running it twice usually finds more.
-- **Names depend on your router.** Many devices show as "unknown device".
-- **Private Wi-Fi addresses.** Phones and laptops make up a random MAC address
-  for each network, so the same phone can look new later. The tool spots
-  these addresses and says so.
-- **IPv4 and TCP only.** No IPv6, no UDP services.
-- **On Windows, closed ports look like no answer.** Windows retries a refused
-  connection for about two seconds before giving up, longer than the
-  half-second wait. That doesn't hide devices, because the ARP table still
-  finds them.
+## Building from source
 
-## What's in here
+Requires [Rust](https://rustup.rs) 1.85 or newer.
+
+```
+git clone https://github.com/willschronce/network-scanner
+cd network-scanner
+cargo test               # run the test suite
+cargo run -- --help      # run from source
+cargo build --release    # build target/release/netscan (netscan.exe on Windows)
+```
+
+On Windows the release build links the C runtime statically
+(`.cargo/config.toml`), so `netscan.exe` runs on any 64-bit Windows 10 or 11
+machine without extra installs.
+
+## Testing
+
+36 automated tests cover subnet math and the safety rules, port-list
+parsing, ARP table parsing for Windows, macOS and Linux output formats, report
+generation, real TCP probes against listeners on localhost, and the
+command-line interface. GitHub Actions runs them on Windows, macOS and Linux
+for every push, and publishes `netscan.exe` to Releases for each version tag.
+
+## Project structure
 
 ```
 network-scanner/
-├── Cargo.toml          the project's "recipe card": name and libraries used
-├── .cargo/config.toml  bakes Windows' runtime into the .exe so it's one file
-├── .github/workflows/  GitHub builds and tests on every push, and makes the .exe
+├── Cargo.toml              package manifest and release build settings
+├── .cargo/config.toml      static C runtime for the Windows build
+├── .github/workflows/      CI: test on three platforms, release netscan.exe
 ├── src/
-│   ├── main.rs         the `netscan` command: options, progress, printing
-│   ├── lib.rs          start here: the big picture, and the scan from start to finish
-│   ├── network.rs      finds this PC's adapters, address and router
-│   ├── subnet.rs       subnet math and the "private only, 1024 max" safety rules
-│   ├── probe.rs        knocking on ports, many at once
-│   ├── ports.rs        the 25 ports checked, what each means, which are risky
-│   ├── arp.rs          reading the system's ARP table on Windows, macOS and Linux
-│   ├── names.rs        device name lookups
-│   ├── report.rs       merging everything and printing the summary or JSON
-│   └── error.rs        the things that can go wrong, with clear messages
+│   ├── main.rs             command-line interface and progress output
+│   ├── lib.rs              overview and the end-to-end scan
+│   ├── network.rs          local adapter, address and gateway detection
+│   ├── subnet.rs           subnet math and the private-only, size-limit rules
+│   ├── probe.rs            parallel TCP connect probing
+│   ├── ports.rs            the default port list, descriptions and risk levels
+│   ├── arp.rs              cross-platform ARP table parsing
+│   ├── names.rs            reverse DNS lookups with a deadline
+│   ├── report.rs           merging results; text and JSON output
+│   └── error.rs            error types with actionable messages
 └── tests/
-    ├── probe_tests.rs  4 tests that open real connections, to this PC only
-    └── cli_tests.rs    5 tests that run the real `netscan` program
+    ├── probe_tests.rs      real connections, to localhost only
+    └── cli_tests.rs        runs the compiled binary
 ```
 
-Plus 27 small tests inside the `src` files themselves (for example, the ARP
-table parser is tested on sample output from all three systems).
+## Roadmap
 
-A good reading order: `src/lib.rs`, `src/subnet.rs`, `src/probe.rs`, then
-`src/arp.rs`.
-
-## Test it on your Windows PC
-
-You already have Rust from the password manager, so this is quicker.
-Do this at home, on your own Wi-Fi.
-
-### Part 1: put the project on your PC
-
-1. Download **network-scanner.zip** from Claude.
-2. Right-click it and choose **Extract All**. The box that asks where shows
-   a path ending in `Downloads\network-scanner`. Change `Downloads` to
-   `Documents`, so it ends in `Documents\network-scanner`, then click
-   **Extract**. You should end up with
-   `Documents\network-scanner\Cargo.toml`.
-3. Open PowerShell (Start menu, type *PowerShell*, press Enter) and go into
-   that folder:
-   ```
-   cd $HOME\Documents\network-scanner
-   ```
-
-### Part 2: run the automated tests
-
-```
-cargo test
-```
-
-The first build downloads the libraries and takes a minute or two. Then look
-for the lines starting with `test result: ok`. Three of them say `27 passed`,
-`5 passed` and `4 passed`: that's **36 tests, 0 failed**. The others say
-`0 passed`, which is fine. The order can change between runs.
-
-### Part 3: try it by hand
-
-1. See which networks your PC is on:
-   ```
-   cargo run -- --list-networks
-   ```
-   You should see your Wi-Fi (or Ethernet) adapter with an address like
-   `192.168.1.23` and your router's address.
-
-2. Scan your home network:
-   ```
-   cargo run
-   ```
-   A progress line counts up for about 10 to 30 seconds, then the report
-   appears. Check that:
-   - your **router** is in the list, labelled `router`;
-   - **this PC** is in the list, labelled `this PC`;
-   - your phone shows up (unlock it first so it's awake), probably with the
-     "private Wi-Fi address" note.
-
-   Windows shouldn't ask for admin rights or show a firewall pop-up, because
-   the scan only makes outgoing connections. If a Windows Security pop-up
-   does appear, you can click **Cancel**; the scan still works.
-
-3. Check one device, like your router (use the address from step 1):
-   ```
-   cargo run -- --target 192.168.1.1
-   ```
-
-4. See the JSON version:
-   ```
-   cargo run -- --json
-   ```
-
-5. Check the safety rule refuses an internet address:
-   ```
-   cargo run -- --target 8.8.8.8
-   ```
-   It should say it isn't a private home-network range, and scan nothing.
-
-If anything is flagged as worth a look on your own network, it's usually an
-old smart-home gadget or a router setting. Look the device up and check
-whether it has a firmware update or a setting to turn that service off.
-
-## Ideas for later
-
-- Look up each device's maker from the first half of its MAC address.
-- Save each scan and show what's new since last time ("a device you've never
-  seen joined your Wi-Fi").
-- A small web page or desktop window for the results.
+- Identify device manufacturers from the MAC address prefix (OUI).
+- Save scans and report changes, such as a device never seen before.
+- A small desktop or web front end for the results.
