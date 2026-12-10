@@ -5,9 +5,14 @@
 
 [package]
 name = "network-scanner"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Lists the devices on your own home network and flags open ports worth a look."
+repository = "https://github.com/willschronce/network-scanner"
+readme = "README.md"
+keywords = ["network", "scanner", "security", "lan", "cli"]
+categories = ["command-line-utilities", "network-programming"]
+rust-version = "1.85"
 
 [dependencies]
 # Clap: reads the words you type after the program name (like

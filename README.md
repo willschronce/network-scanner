@@ -2,9 +2,9 @@
 
 [![Build and test](https://github.com/willschronce/network-scanner/actions/workflows/build.yml/badge.svg)](https://github.com/willschronce/network-scanner/actions/workflows/build.yml)
 
-A command-line tool that lists the devices on your home network and checks
-each one for open ports, flagging services that deserve a second look, such
-as an unencrypted Telnet login on an old camera.
+A command-line tool that lists the devices on your home network, identifies
+who made each one, and checks them for open ports, flagging services that
+deserve a second look, such as an unencrypted Telnet login on an old camera.
 
 Written in Rust. Runs on Windows and Linux as a single executable, and needs
 no administrator rights. macOS support is included but not yet tested in CI.
@@ -32,17 +32,17 @@ Checked 254 addresses on 25 ports in 14.2 seconds.
 
 Found 4 devices:
 
-  192.168.1.1      router                            a4:2b:b0:11:22:33
+  192.168.1.1      router                      TP-LINK                   a4:2b:b0:11:22:33
                    open: 53 DNS, 80 HTTP, 443 HTTPS
 
-  192.168.1.23     this PC (DESKTOP-4F2K)            10:20:30:40:50:60
+  192.168.1.23     this PC (DESKTOP-4F2K)      Intel Corporate           10:20:30:40:50:60
                    open: 135 MS-RPC, 139 NetBIOS, 445 SMB
 
-  192.168.1.40     My-iPhone                      3a:1f:00:aa:bb:cc
+  192.168.1.40     My-iPhone                                             3a:1f:00:aa:bb:cc
                    uses a private Wi-Fi address, so probably a phone, tablet or laptop
                    open: 62078 iPhone sync
 
-  192.168.1.50     unknown device                    00:12:34:56:78:9a
+  192.168.1.50     unknown device                                        00:12:34:56:78:9a
                    open: 23 Telnet, 554 RTSP
 
 Worth a look (2):
@@ -83,7 +83,10 @@ netscan enforces this in code:
    target's MAC address with ARP, and hosts answer ARP even when their
    firewall drops every port. Reading the OS's ARP cache afterwards reveals
    those otherwise silent devices and their MAC addresses. (`src/arp.rs`)
-5. **Resolve names and report.** Reverse-resolve hostnames in parallel, merge
+5. **Identify makers.** Look up the first three bytes of each MAC address in
+   the IEEE's registry of address blocks, bundled at build time, to name the
+   hardware manufacturer. (`src/maker.rs`)
+6. **Resolve names and report.** Reverse-resolve hostnames in parallel, merge
    all sources into one record per device, describe each open port and flag
    risky ones. (`src/names.rs`, `src/report.rs`)
 
@@ -120,6 +123,9 @@ netscan --help                   full option reference
 - **Randomized MAC addresses.** Phones and laptops use a per-network random
   MAC, so the same device can appear new over time. netscan detects these and
   labels them.
+- **Makers are hardware makers.** The IEEE registry names the company that
+  registered the address block, often the Wi-Fi chip vendor (for example
+  Espressif or Murata) rather than the brand on the device.
 - **IPv4 and TCP only.** No IPv6 or UDP.
 - **Closed ports on Windows.** Windows retries a refused connection for about
   two seconds, longer than the default timeout, so closed ports read as
@@ -143,20 +149,25 @@ machine without extra installs.
 
 ## Testing
 
-36 automated tests cover subnet math and the safety rules, port-list
-parsing, ARP table parsing for Windows, macOS and Linux output formats, report
-generation, real TCP probes against listeners on localhost, and the
+40 automated tests cover subnet math and the safety rules, port-list
+parsing, ARP table parsing for Windows, macOS and Linux output formats, maker
+lookup and name shortening, report generation, real TCP probes against listeners on localhost, and the
 command-line interface. GitHub Actions runs them on Windows and Linux for
-every push. When the version in `Cargo.toml` changes, the workflow builds
+every push, along with `cargo fmt` and `cargo clippy` checks. When the version in `Cargo.toml` changes, the workflow builds
 `netscan.exe` and publishes it as a new release.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Project structure
 
 ```
 network-scanner/
 ├── Cargo.toml              package manifest and release build settings
+├── CHANGELOG.md            notable changes in each release
 ├── .cargo/config.toml      static C runtime for the Windows build
-├── .github/workflows/      CI: test on Windows and Linux, release netscan.exe
+├── .github/workflows/      CI: lint, test on Windows and Linux, release netscan.exe
 ├── src/
 │   ├── main.rs             command-line interface and progress output
 │   ├── lib.rs              overview and the end-to-end scan
@@ -165,6 +176,7 @@ network-scanner/
 │   ├── probe.rs            parallel TCP connect probing
 │   ├── ports.rs            the default port list, descriptions and risk levels
 │   ├── arp.rs              cross-platform ARP table parsing
+│   ├── maker.rs            hardware maker lookup from the IEEE registry
 │   ├── names.rs            reverse DNS lookups with a deadline
 │   ├── report.rs           merging results; text and JSON output
 │   └── error.rs            error types with actionable messages
@@ -173,8 +185,13 @@ network-scanner/
     └── cli_tests.rs        runs the compiled binary
 ```
 
+## Acknowledgements
+
+Manufacturer data comes from the IEEE Registration Authority's public MA-L,
+MA-M, MA-S, CID and IAB registries, via the
+[oui-data](https://crates.io/crates/oui-data) crate.
+
 ## Roadmap
 
-- Identify device manufacturers from the MAC address prefix (OUI).
 - Save scans and report changes, such as a device never seen before.
 - A small desktop or web front end for the results.
