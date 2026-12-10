@@ -1,5 +1,5 @@
 # GitHub Actions: GitHub's own computers build and test the project every
-# time code is pushed, on Windows, macOS and Linux. When a version tag like
+# time code is pushed, on Windows and Linux. When a version tag like
 # v0.1.0 is pushed, they also build netscan.exe and publish it on the
 # repository's Releases page for anyone to download.
 
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5

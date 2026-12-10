@@ -6,8 +6,8 @@ A command-line tool that lists the devices on your home network and checks
 each one for open ports, flagging services that deserve a second look, such
 as an unencrypted Telnet login on an old camera.
 
-Written in Rust. Runs on Windows, macOS and Linux as a single executable, and
-needs no administrator rights.
+Written in Rust. Runs on Windows and Linux as a single executable, and needs
+no administrator rights. macOS support is included but not yet tested in CI.
 
 ## Download
 
@@ -146,8 +146,8 @@ machine without extra installs.
 36 automated tests cover subnet math and the safety rules, port-list
 parsing, ARP table parsing for Windows, macOS and Linux output formats, report
 generation, real TCP probes against listeners on localhost, and the
-command-line interface. GitHub Actions runs them on Windows, macOS and Linux
-for every push, and publishes `netscan.exe` to Releases for each version tag.
+command-line interface. GitHub Actions runs them on Windows and Linux for
+every push, and publishes `netscan.exe` to Releases for each version tag.
 
 ## Project structure
 
@@ -155,7 +155,7 @@ for every push, and publishes `netscan.exe` to Releases for each version tag.
 network-scanner/
 ├── Cargo.toml              package manifest and release build settings
 ├── .cargo/config.toml      static C runtime for the Windows build
-├── .github/workflows/      CI: test on three platforms, release netscan.exe
+├── .github/workflows/      CI: test on Windows and Linux, release netscan.exe
 ├── src/
 │   ├── main.rs             command-line interface and progress output
 │   ├── lib.rs              overview and the end-to-end scan
