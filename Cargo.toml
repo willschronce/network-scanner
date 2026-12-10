@@ -1,0 +1,30 @@
+# Cargo.toml is the "recipe card" for a Rust project.
+# Cargo (Rust's build tool) reads it to learn the project's name and which
+# outside libraries ("crates") it needs, and downloads them the first time
+# you build.
+
+[package]
+name = "network-scanner"
+version = "0.1.0"
+edition = "2024"
+description = "Lists the devices on your own home network and flags open ports worth a look."
+
+[dependencies]
+# Clap: reads the words you type after the program name (like
+# `netscan --json`) and turns them into options, with automatic --help text.
+clap = { version = "4", features = ["derive"] }
+
+# Netdev: asks the operating system which network adapters this computer
+# has, what IP address each one got, and where the router (gateway) is.
+# Works on Windows, macOS and Linux without admin rights.
+netdev = "0.48"
+
+# Dns-lookup: turns an IP address back into a device name, when your router
+# or the device itself is willing to say one (for example "My-iPhone").
+dns-lookup = "4"
+
+# Serde + serde_json: turn the scan results into JSON text with `--json`,
+# so other programs (or a future dashboard) can read them.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
