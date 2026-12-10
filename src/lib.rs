@@ -24,7 +24,10 @@
 //! None of this needs admin rights: it only uses normal connections, the
 //! kind a web browser makes, and reads lists the system already keeps.
 
+pub mod arp;
 pub mod error;
+pub mod names;
+pub mod network;
 pub mod ports;
 pub mod probe;
 pub mod subnet;
