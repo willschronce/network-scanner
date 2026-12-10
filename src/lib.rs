@@ -30,4 +30,74 @@ pub mod names;
 pub mod network;
 pub mod ports;
 pub mod probe;
+pub mod report;
 pub mod subnet;
+
+use std::sync::atomic::AtomicUsize;
+use std::time::{Duration, Instant};
+
+use error::ScanError;
+use report::{ScanReport, SelfInfo};
+use subnet::Subnet;
+
+/// Everything a scan needs to know.
+pub struct ScanOptions<'a> {
+    pub target: Subnet,
+    pub ports: Vec<u16>,
+    /// How long to wait for each knock before giving up.
+    pub timeout: Duration,
+    /// How many knocks to run at the same time.
+    pub workers: usize,
+    pub look_up_names: bool,
+    /// What we know about this PC and its router, for labelling.
+    pub me: SelfInfo,
+    pub adapter: Option<String>,
+    /// Counts finished knocks, so the caller can show progress.
+    pub progress: &'a AtomicUsize,
+}
+
+/// Runs a whole scan (steps 2 to 5 above) and returns the report.
+pub fn scan(options: ScanOptions) -> Result<ScanReport, ScanError> {
+    let started = Instant::now();
+    options.target.check_safe_to_scan()?;
+
+    let hosts = options.target.hosts();
+    let probes = probe::scan_hosts(
+        &hosts,
+        &options.ports,
+        options.timeout,
+        options.workers,
+        options.progress,
+    );
+
+    // Some devices answer "who has this address?" a moment late. A short
+    // pause lets those answers reach the ARP table before we read it.
+    std::thread::sleep(Duration::from_millis(500));
+    let neighbors = arp::read_system_table();
+
+    let mut devices = report::build_devices(
+        &options.target,
+        &probes,
+        &neighbors,
+        &Default::default(),
+        &options.me,
+    );
+    if options.look_up_names {
+        let ips: Vec<_> = devices.iter().map(|d| d.ip).collect();
+        let names = names::lookup_names(&ips, Duration::from_secs(3));
+        for device in &mut devices {
+            device.name = names.get(&device.ip).cloned();
+        }
+    }
+
+    Ok(ScanReport {
+        target: options.target.to_string(),
+        adapter: options.adapter,
+        my_ip: options.me.my_ip,
+        gateway: options.me.gateway,
+        ports_checked: options.ports,
+        addresses_checked: hosts.len(),
+        seconds: started.elapsed().as_secs_f64(),
+        devices,
+    })
+}
