@@ -1,6 +1,7 @@
 # netscan
 
 [![Build and test](https://github.com/willschronce/network-scanner/actions/workflows/build.yml/badge.svg)](https://github.com/willschronce/network-scanner/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A command-line tool that lists the devices on your home network, identifies
 who made each one, and checks them for open ports, flagging services that
@@ -166,6 +167,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 network-scanner/
 ├── Cargo.toml              package manifest and release build settings
 ├── CHANGELOG.md            notable changes in each release
+├── LICENSE                 MIT licence
 ├── .cargo/config.toml      static C runtime for the Windows build
 ├── .github/workflows/      CI: lint, test on Windows and Linux, release netscan.exe
 ├── src/
@@ -195,3 +197,9 @@ MA-M, MA-S, CID and IAB registries, via the
 
 - Save scans and report changes, such as a device never seen before.
 - A small desktop or web front end for the results.
+
+## License
+
+netscan is free and open-source software, released under the
+[MIT License](LICENSE). You may use, copy, modify and share it, including
+in your own projects.
