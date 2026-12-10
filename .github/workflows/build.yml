@@ -17,6 +17,17 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Update Rust
+        run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Check for common mistakes
+        run: cargo clippy --all-targets --locked -- -D warnings
+
   test:
     strategy:
       fail-fast: false
@@ -31,9 +42,9 @@ jobs:
         run: cargo test --locked
 
   release:
-    # Only for pushes to main, and only once the tests above have passed.
+    # Only for pushes to main, and only once the checks above have passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [lint, test]
     runs-on: windows-latest
     permissions:
       contents: write # needed to create the release and its tag
@@ -66,4 +77,4 @@ jobs:
           gh release create "${{ steps.version.outputs.tag }}" target/release/netscan.exe
           --target "$GITHUB_SHA"
           --title "netscan ${{ steps.version.outputs.tag }}"
-          --notes "Download netscan.exe below. It's a single file with no installer and needs no administrator rights. See the README for usage."
+          --notes "Download netscan.exe below: a single file with no installer that needs no administrator rights. See CHANGELOG.md for what changed and the README for usage."
