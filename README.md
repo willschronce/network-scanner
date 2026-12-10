@@ -36,6 +36,25 @@ Worth a look (2):
 
 *(Example output with made-up addresses.)*
 
+## Download and run (Windows)
+
+1. Go to this repository's **Releases** page (on the right side of the main
+   page) and download **netscan.exe**. It's a single file: no installer, no
+   admin rights, nothing else needed.
+2. **Double-click it.** A window opens, scans your network for 10 to 30
+   seconds, shows the report and waits for you to press Enter.
+
+   Or, for the options below, open PowerShell in the folder where it is and
+   run `.\netscan.exe --help`.
+
+Windows may show **"Windows protected your PC"** the first time, because the
+file isn't signed with a paid certificate. Click **More info**, then **Run
+anyway**. Only do that for a copy you downloaded from this repository's
+Releases page.
+
+To build it yourself instead: install Rust, then run `cargo build --release`.
+The file appears at `target\release\netscan.exe`.
+
 ## Only scan networks you own
 
 Use this on your own home network, or one you have clear permission to scan.
@@ -118,6 +137,8 @@ While you're working on the code, run it with `cargo run --` in front, like
 ```
 network-scanner/
 ├── Cargo.toml          the project's "recipe card": name and libraries used
+├── .cargo/config.toml  bakes Windows' runtime into the .exe so it's one file
+├── .github/workflows/  GitHub builds and tests on every push, and makes the .exe
 ├── src/
 │   ├── main.rs         the `netscan` command: options, progress, printing
 │   ├── lib.rs          start here: the big picture, and the scan from start to finish
