@@ -3,7 +3,8 @@
 //! By now we have three separate lists: what knocking on ports found
 //! (`probe.rs`), what the system's ARP table says (`arp.rs`), and any device
 //! names (`names.rs`). This file merges them into one entry per device, and
-//! then prints that either as a readable summary or as JSON.
+//! then prints that, with any findings (`findings.rs`), either as a readable
+//! summary or as JSON.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
@@ -12,6 +13,7 @@ use std::net::Ipv4Addr;
 use serde::Serialize;
 
 use crate::arp::{MacAddr, Neighbor};
+use crate::findings::{self, Finding, Severity};
 use crate::maker;
 use crate::ports::{self, Concern};
 use crate::probe::HostProbe;
@@ -53,6 +55,8 @@ pub struct ScanReport {
     pub addresses_checked: usize,
     pub seconds: f64,
     pub devices: Vec<Device>,
+    /// Anything suspicious, most serious first.
+    pub findings: Vec<Finding>,
 }
 
 /// What this computer knows about itself, used to label devices.
@@ -131,15 +135,6 @@ fn entry(devices: &mut BTreeMap<u32, Device>, ip: Ipv4Addr) -> &mut Device {
     })
 }
 
-/// Every open port marked [`Concern::Caution`], with the device it's on.
-pub fn things_worth_a_look(devices: &[Device]) -> Vec<(&Device, &OpenPort)> {
-    devices
-        .iter()
-        .flat_map(|d| d.open_ports.iter().map(move |p| (d, p)))
-        .filter(|(_, p)| p.concern == Concern::Caution)
-        .collect()
-}
-
 /// The readable summary printed after a scan.
 pub fn render_text(report: &ScanReport) -> String {
     let mut out = String::new();
@@ -199,19 +194,7 @@ pub fn render_text(report: &ScanReport) -> String {
         let _ = writeln!(out, "  {:<15}  {ports}\n", "");
     }
 
-    let look = things_worth_a_look(&report.devices);
-    if look.is_empty() {
-        let _ = writeln!(out, "Nothing flagged as worth a look.");
-    } else {
-        let _ = writeln!(out, "Worth a look ({}):", look.len());
-        for (d, p) in look {
-            let _ = writeln!(
-                out,
-                "  ! {} port {} ({}): {}",
-                d.ip, p.port, p.service, p.note
-            );
-        }
-    }
+    render_findings(&mut out, &report.findings);
 
     // A short glossary of every kind of open port we saw.
     let mut seen: BTreeMap<u16, &OpenPort> = BTreeMap::new();
@@ -231,6 +214,62 @@ pub fn render_text(report: &ScanReport) -> String {
          It doesn't prove a device is safe."
     );
     out
+}
+
+/// The findings section: a one-line count, then each finding with what we
+/// saw and what to do, wrapped to fit a normal console window.
+fn render_findings(out: &mut String, list: &[Finding]) {
+    if list.is_empty() {
+        let _ = writeln!(
+            out,
+            "Findings: none. Nothing in this scan looks suspicious."
+        );
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "Findings: {} high, {} medium, {} low\n",
+        findings::count(list, Severity::High),
+        findings::count(list, Severity::Medium),
+        findings::count(list, Severity::Low)
+    );
+    for f in list {
+        let _ = writeln!(
+            out,
+            "  {:<6}  {:<15}  {}",
+            f.severity.label(),
+            f.ip.to_string(),
+            f.title
+        );
+        let indent = " ".repeat(10);
+        for line in wrap(&f.detail, 70) {
+            let _ = writeln!(out, "{indent}{line}");
+        }
+        for line in wrap(&format!("What to do: {}", f.advice), 70) {
+            let _ = writeln!(out, "{indent}{line}");
+        }
+        let _ = writeln!(out);
+    }
+}
+
+/// Breaks text into lines of at most `width` characters, at spaces.
+/// A single word longer than `width` gets a line to itself.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -330,12 +369,10 @@ mod tests {
     }
 
     #[test]
-    fn telnet_is_flagged_but_dns_is_not() {
-        let devices = sample();
-        let look = things_worth_a_look(&devices);
-        assert_eq!(look.len(), 1);
-        assert_eq!(look[0].0.ip, ip("192.168.1.50"));
-        assert_eq!(look[0].1.port, 23);
+    fn long_text_wraps_at_spaces() {
+        let lines = wrap("one two three four five", 9);
+        assert_eq!(lines, ["one two", "three", "four five"]);
+        assert_eq!(wrap("", 10), Vec::<String>::new());
     }
 
     #[test]
@@ -348,6 +385,7 @@ mod tests {
             ports_checked: vec![23, 53, 80, 445],
             addresses_checked: 254,
             seconds: 3.2,
+            findings: findings::analyze(&sample()),
             devices: sample(),
         };
         let text = render_text(&report);
@@ -355,7 +393,9 @@ mod tests {
         assert!(text.contains("router"));
         assert!(text.contains("My-iPhone"));
         assert!(text.contains("private Wi-Fi address"));
-        assert!(text.contains("! 192.168.1.50 port 23 (Telnet)"));
+        assert!(text.contains("Findings: 1 high, 0 medium, 0 low"));
+        assert!(text.contains("HIGH    192.168.1.50     Telnet is open (port 23)"));
+        assert!(text.contains("What to do: Turn Telnet off"));
         assert!(text.contains("What the open ports mean"));
         assert!(text.contains("Apple"));
     }
@@ -370,11 +410,14 @@ mod tests {
             ports_checked: vec![80],
             addresses_checked: 254,
             seconds: 1.0,
+            findings: findings::analyze(&sample()),
             devices: sample(),
         };
         let json: serde_json::Value = serde_json::to_value(&report).unwrap();
         assert_eq!(json["devices"][0]["ip"], "192.168.1.1");
         assert_eq!(json["devices"][0]["mac"], "a4:2b:b0:11:22:33");
         assert_eq!(json["devices"][3]["open_ports"][0]["concern"], "caution");
+        assert_eq!(json["findings"][0]["severity"], "high");
+        assert_eq!(json["findings"][0]["ip"], "192.168.1.50");
     }
 }

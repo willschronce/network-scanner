@@ -3,7 +3,7 @@
 //! Start here. This file explains the big picture and ties the pieces
 //! together; each piece lives in its own file.
 //!
-//! A scan happens in five steps:
+//! A scan happens in six steps:
 //!
 //! 1. **Find your network** (`network.rs`). Ask the operating system which
 //!    Wi-Fi or Ethernet adapter it uses, what address it got (say
@@ -19,14 +19,18 @@
 //!    keeps those answers in its ARP table, which also gives each device's
 //!    hardware (MAC) address. From that we look up who made each device
 //!    (`maker.rs`), then ask for device names (`names.rs`).
-//! 5. **Write the report** (`report.rs`). One entry per device, with open
-//!    ports explained and the risky ones flagged.
+//! 5. **Look for anything suspicious** (`findings.rs`). A device pretending
+//!    to be the router, risky services like Telnet, hardware addresses no
+//!    maker owns, and (using `history.rs`) devices new since the last scan.
+//! 6. **Write the report** (`report.rs`). One entry per device, with open
+//!    ports explained, followed by the findings.
 //!
 //! None of this needs admin rights: it only uses normal connections, the
 //! kind a web browser makes, and reads lists the system already keeps.
 
 pub mod arp;
 pub mod error;
+pub mod findings;
 pub mod maker;
 pub mod names;
 pub mod network;
@@ -58,7 +62,8 @@ pub struct ScanOptions<'a> {
     pub progress: &'a AtomicUsize,
 }
 
-/// Runs a whole scan (steps 2 to 5 above) and returns the report.
+/// Runs a whole scan (steps 2 to 6 above, except the history comparison,
+/// which the caller does) and returns the report.
 pub fn scan(options: ScanOptions) -> Result<ScanReport, ScanError> {
     let started = Instant::now();
     options.target.check_safe_to_scan()?;
@@ -100,6 +105,7 @@ pub fn scan(options: ScanOptions) -> Result<ScanReport, ScanError> {
         ports_checked: options.ports,
         addresses_checked: hosts.len(),
         seconds: started.elapsed().as_secs_f64(),
+        findings: findings::analyze(&devices),
         devices,
     })
 }
