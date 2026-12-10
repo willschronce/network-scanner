@@ -147,7 +147,8 @@ machine without extra installs.
 parsing, ARP table parsing for Windows, macOS and Linux output formats, report
 generation, real TCP probes against listeners on localhost, and the
 command-line interface. GitHub Actions runs them on Windows and Linux for
-every push, and publishes `netscan.exe` to Releases for each version tag.
+every push. When the version in `Cargo.toml` changes, the workflow builds
+`netscan.exe` and publishes it as a new release.
 
 ## Project structure
 
