@@ -5,9 +5,9 @@
 
 [package]
 name = "network-scanner"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
-description = "Lists the devices on your own home network and flags open ports worth a look."
+description = "Lists the devices on your own home network and flags anything suspicious."
 license = "MIT"
 repository = "https://github.com/willschronce/network-scanner"
 readme = "README.md"

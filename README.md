@@ -3,9 +3,11 @@
 [![Build and test](https://github.com/willschronce/network-scanner/actions/workflows/build.yml/badge.svg)](https://github.com/willschronce/network-scanner/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A command-line tool that lists the devices on your home network, identifies
-who made each one, and checks them for open ports, flagging services that
-deserve a second look, such as an unencrypted Telnet login on an old camera.
+A free, open-source tool that lists every device on your home network,
+identifies who made each one, and flags anything suspicious: a device
+impersonating your router, risky services such as an unencrypted Telnet
+login on an old camera, hardware addresses no manufacturer owns, and devices
+that weren't there the last time you scanned.
 
 Written in Rust. Runs on Windows and Linux as a single executable, and needs
 no administrator rights. macOS support is included but not yet tested in CI.
@@ -36,19 +38,44 @@ Found 4 devices:
   192.168.1.1      router                      TP-LINK                   a4:2b:b0:11:22:33
                    open: 53 DNS, 80 HTTP, 443 HTTPS
 
-  192.168.1.23     this PC (DESKTOP-4F2K)      Intel Corporate           10:20:30:40:50:60
+  192.168.1.23     this PC (DESKTOP-4F2K)      Intel Corporate           8c:8d:28:40:50:60
                    open: 135 MS-RPC, 139 NetBIOS, 445 SMB
 
   192.168.1.40     My-iPhone                                             3a:1f:00:aa:bb:cc
                    uses a private Wi-Fi address, so probably a phone, tablet or laptop
                    open: 62078 iPhone sync
 
-  192.168.1.50     unknown device                                        00:12:34:56:78:9a
+  192.168.1.50     unknown device                                        0c:ff:ff:56:78:9a
                    open: 23 Telnet, 554 RTSP
 
-Worth a look (2):
-  ! 192.168.1.50 port 23 (Telnet): Old remote login with no encryption at all. Should almost never be open.
-  ! 192.168.1.50 port 554 (RTSP): A camera's video stream. Check that it asks for a password.
+Compared with 3 devices remembered from earlier scans: 1 new.
+
+Findings: 1 high, 2 medium, 1 low
+
+  HIGH    192.168.1.50     Telnet is open (port 23)
+          Old remote login with no encryption at all. Should almost never be
+          open.
+          What to do: Turn Telnet off in the device's settings and update its
+          firmware. If it can't be turned off, consider replacing the device.
+
+  MEDIUM  192.168.1.50     RTSP is open (port 554)
+          A camera's video stream. Check that it asks for a password.
+          What to do: Make sure the camera requires a password, and change it
+          from the factory default.
+
+  MEDIUM  192.168.1.50     New since your last scan
+          This is a device with no name or known maker, and it wasn't here the
+          last time you scanned.
+          What to do: If you recognize it, there's nothing to do; it'll be
+          remembered from now on. If not, check your router's list of connected
+          devices and consider changing your Wi-Fi password.
+
+  LOW     192.168.1.50     Hardware address not registered to any maker
+          The first half of 0c:ff:ff:56:78:9a isn't in the IEEE registry of
+          manufacturers, so the address may be made up. Virtual machines and
+          some low-cost devices also do this.
+          What to do: If you don't recognize this device, look for it in your
+          router's list of connected devices.
 ...
 ```
 
@@ -87,9 +114,39 @@ netscan enforces this in code:
 5. **Identify makers.** Look up the first three bytes of each MAC address in
    the IEEE's registry of address blocks, bundled at build time, to name the
    hardware manufacturer. (`src/maker.rs`)
-6. **Resolve names and report.** Reverse-resolve hostnames in parallel, merge
-   all sources into one record per device, describe each open port and flag
-   risky ones. (`src/names.rs`, `src/report.rs`)
+6. **Resolve names.** Reverse-resolve hostnames in parallel and merge all
+   sources into one record per device. (`src/names.rs`, `src/report.rs`)
+7. **Look for anything suspicious.** Run the checks described below, compare
+   the device list with the one saved after the previous scan, and print
+   each finding with a severity, an explanation and advice.
+   (`src/findings.rs`, `src/history.rs`)
+
+### What netscan flags
+
+| Severity | Finding | Why it matters |
+| --- | --- | --- |
+| High | A device answering with the router's MAC address | The classic sign of ARP spoofing, where one machine intercepts everyone's traffic. Some Wi-Fi extenders do this harmlessly. |
+| High | Telnet open | A full remote login with no encryption. |
+| Medium | FTP, RTSP, MQTT, MySQL, RDP or VNC open | Services that send passwords in plain text, often have weak or default passwords, or are common attack targets. |
+| Medium | A device new since the last scan | Could be a guest, a new gadget, or someone on your Wi-Fi who shouldn't be. |
+| Low | One MAC address on several IP addresses | Normal behind a Wi-Fi extender; otherwise a device may be claiming addresses that aren't its own. |
+| Low | A MAC address no manufacturer owns | The address may be made up. Virtual machines and some low-cost devices also do this. |
+
+A finding is a prompt to check, not proof of an attack.
+
+### Known devices
+
+To spot new devices, netscan saves the MAC addresses it finds, with their
+last IP address, name and maker, to a small JSON file on your computer:
+
+- Windows: `%LOCALAPPDATA%\netscan\known-devices.json`
+- macOS: `~/Library/Application Support/netscan/known-devices.json`
+- Linux: `~/.local/share/netscan/known-devices.json`
+
+Each network is kept separately, keyed by the router's MAC address. The
+first scan of a network records it without flagging anything. The file never
+leaves your computer; delete it to start over, or pass `--no-history` to
+skip this feature.
 
 ### Why no administrator rights?
 
@@ -110,6 +167,7 @@ netscan --target 192.168.1.0/24  scan a chosen private range
 netscan --ports 22,80,8000-8100  probe a custom port list
 netscan --json                   machine-readable JSON output
 netscan --no-names               skip hostname lookups
+netscan --no-history             don't save or compare known devices
 netscan --timeout-ms 1000        wait longer for slow devices
 netscan --help                   full option reference
 ```
@@ -122,8 +180,9 @@ netscan --help                   full option reference
   running a second scan usually finds more.
 - **Hostnames depend on the router** and are often unavailable.
 - **Randomized MAC addresses.** Phones and laptops use a per-network random
-  MAC, so the same device can appear new over time. netscan detects these and
-  labels them.
+  MAC. Most keep it fixed for each network, but some change it periodically,
+  so the same phone can occasionally be flagged as new. netscan detects these
+  addresses and labels them.
 - **Makers are hardware makers.** The IEEE registry names the company that
   registered the address block, often the Wi-Fi chip vendor (for example
   Espressif or Murata) rather than the brand on the device.
@@ -150,9 +209,10 @@ machine without extra installs.
 
 ## Testing
 
-40 automated tests cover subnet math and the safety rules, port-list
+54 automated tests cover subnet math and the safety rules, port-list
 parsing, ARP table parsing for Windows, macOS and Linux output formats, maker
-lookup and name shortening, report generation, real TCP probes against listeners on localhost, and the
+lookup, every suspicious-device check, the known-devices file, report
+generation, real TCP probes against listeners on localhost, and the
 command-line interface. GitHub Actions runs them on Windows and Linux for
 every push, along with `cargo fmt` and `cargo clippy` checks. When the version in `Cargo.toml` changes, the workflow builds
 `netscan.exe` and publishes it as a new release.
@@ -180,6 +240,8 @@ network-scanner/
 │   ├── arp.rs              cross-platform ARP table parsing
 │   ├── maker.rs            hardware maker lookup from the IEEE registry
 │   ├── names.rs            reverse DNS lookups with a deadline
+│   ├── findings.rs         suspicious-device checks, severities and advice
+│   ├── history.rs          the known-devices file and new-device detection
 │   ├── report.rs           merging results; text and JSON output
 │   └── error.rs            error types with actionable messages
 └── tests/
@@ -195,7 +257,8 @@ MA-M, MA-S, CID and IAB registries, via the
 
 ## Roadmap
 
-- Save scans and report changes, such as a device never seen before.
+- Save a full report to a file (HTML or CSV) for sharing.
+- Notice when the router's own MAC address changes between scans.
 - A small desktop or web front end for the results.
 
 ## License

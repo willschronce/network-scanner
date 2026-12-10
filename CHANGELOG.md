@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- Findings: after each scan, netscan lists anything suspicious with a
+  severity (high, medium or low), an explanation and advice. Checks cover a
+  device answering with the router's MAC address (a sign of ARP spoofing),
+  risky open services, one MAC address on several IP addresses, and MAC
+  addresses no manufacturer owns.
+- Known devices: the MAC addresses found are saved to a JSON file in the
+  user's app-data folder, one list per network, and later scans flag any
+  device not seen before. `--no-history` turns this off.
+- MIT License.
+
+### Changed
+
+- The "Worth a look" list is replaced by the findings section. JSON output
+  gains `findings` and, unless `--no-history` is used, `history`.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
@@ -27,5 +46,6 @@ uses [Semantic Versioning](https://semver.org/).
 - Hostname lookup, randomized-MAC detection, text and JSON output.
 - Single self-contained `netscan.exe` for Windows, published by CI.
 
+[0.3.0]: https://github.com/willschronce/network-scanner/releases/tag/v0.3.0
 [0.2.0]: https://github.com/willschronce/network-scanner/releases/tag/v0.2.0
 [0.1.0]: https://github.com/willschronce/network-scanner/releases/tag/v0.1.0

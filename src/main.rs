@@ -16,7 +16,7 @@ use network_scanner::report::{self, SelfInfo};
 use network_scanner::subnet::{self, Subnet};
 use network_scanner::{ScanOptions, ports, scan};
 
-/// Lists the devices on your home network and flags open ports worth a look.
+/// Lists the devices on your home network and flags anything suspicious.
 ///
 /// Only scan networks you own or have permission to scan. Scanning someone
 /// else's network (school, work, a cafe) can break their rules or the law.
