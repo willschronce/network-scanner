@@ -25,4 +25,6 @@
 //! kind a web browser makes, and reads lists the system already keeps.
 
 pub mod error;
+pub mod ports;
+pub mod probe;
 pub mod subnet;
