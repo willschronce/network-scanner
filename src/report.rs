@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::arp::{MacAddr, Neighbor};
 use crate::findings::{self, Finding, Severity};
+use crate::history::Comparison;
 use crate::maker;
 use crate::ports::{self, Concern};
 use crate::probe::HostProbe;
@@ -57,6 +58,9 @@ pub struct ScanReport {
     pub devices: Vec<Device>,
     /// Anything suspicious, most serious first.
     pub findings: Vec<Finding>,
+    /// How this scan compares with earlier ones, unless history is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<Comparison>,
 }
 
 /// What this computer knows about itself, used to label devices.
@@ -194,6 +198,9 @@ pub fn render_text(report: &ScanReport) -> String {
         let _ = writeln!(out, "  {:<15}  {ports}\n", "");
     }
 
+    if let Some(history) = &report.history {
+        render_history(&mut out, history);
+    }
     render_findings(&mut out, &report.findings);
 
     // A short glossary of every kind of open port we saw.
@@ -216,6 +223,27 @@ pub fn render_text(report: &ScanReport) -> String {
     out
 }
 
+/// One line on how this scan compares with the remembered devices.
+fn render_history(out: &mut String, history: &Comparison) {
+    if history.first_scan {
+        let n = history.remembered;
+        let _ = writeln!(
+            out,
+            "First scan of this network: remembered {n} device{}. \
+             Later scans will flag any device that's new.\n",
+            if n == 1 { "" } else { "s" }
+        );
+    } else {
+        let new = history.new_devices.len();
+        let _ = writeln!(
+            out,
+            "Compared with {} device{} remembered from earlier scans: {new} new.\n",
+            history.known_before,
+            if history.known_before == 1 { "" } else { "s" }
+        );
+    }
+}
+
 /// The findings section: a one-line count, then each finding with what we
 /// saw and what to do, wrapped to fit a normal console window.
 fn render_findings(out: &mut String, list: &[Finding]) {
@@ -233,7 +261,10 @@ fn render_findings(out: &mut String, list: &[Finding]) {
         findings::count(list, Severity::Medium),
         findings::count(list, Severity::Low)
     );
-    for f in list {
+    for (i, f) in list.iter().enumerate() {
+        if i > 0 {
+            let _ = writeln!(out);
+        }
         let _ = writeln!(
             out,
             "  {:<6}  {:<15}  {}",
@@ -248,7 +279,6 @@ fn render_findings(out: &mut String, list: &[Finding]) {
         for line in wrap(&format!("What to do: {}", f.advice), 70) {
             let _ = writeln!(out, "{indent}{line}");
         }
-        let _ = writeln!(out);
     }
 }
 
@@ -386,6 +416,12 @@ mod tests {
             addresses_checked: 254,
             seconds: 3.2,
             findings: findings::analyze(&sample()),
+            history: Some(Comparison {
+                first_scan: false,
+                known_before: 3,
+                remembered: 4,
+                new_devices: vec![ip("192.168.1.40")],
+            }),
             devices: sample(),
         };
         let text = render_text(&report);
@@ -398,6 +434,7 @@ mod tests {
         assert!(text.contains("What to do: Turn Telnet off"));
         assert!(text.contains("What the open ports mean"));
         assert!(text.contains("Apple"));
+        assert!(text.contains("Compared with 3 devices remembered from earlier scans: 1 new."));
     }
 
     #[test]
@@ -411,6 +448,7 @@ mod tests {
             addresses_checked: 254,
             seconds: 1.0,
             findings: findings::analyze(&sample()),
+            history: None,
             devices: sample(),
         };
         let json: serde_json::Value = serde_json::to_value(&report).unwrap();

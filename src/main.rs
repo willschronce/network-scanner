@@ -9,6 +9,8 @@ use std::time::Duration;
 use clap::Parser;
 
 use network_scanner::error::ScanError;
+use network_scanner::findings;
+use network_scanner::history;
 use network_scanner::network::{self, LocalNetwork};
 use network_scanner::report::{self, SelfInfo};
 use network_scanner::subnet::{self, Subnet};
@@ -47,6 +49,12 @@ struct Cli {
     /// Skip looking up device names (a little faster).
     #[arg(long)]
     no_names: bool,
+
+    /// Don't remember devices between scans. Normally netscan saves the
+    /// devices it finds in a file on this PC, so the next scan can flag any
+    /// device that's new. Nothing is ever sent anywhere.
+    #[arg(long)]
+    no_history: bool,
 
     /// Print the result as JSON instead of a readable summary.
     #[arg(long)]
@@ -159,7 +167,7 @@ fn run(cli: Cli) -> Result<(), ScanError> {
     }
 
     // Run the scan, and meanwhile keep a progress line updated on screen.
-    let result = std::thread::scope(|s| {
+    let mut result = std::thread::scope(|s| {
         if show_progress {
             s.spawn(|| {
                 while !finished.load(Ordering::Relaxed) {
@@ -184,6 +192,9 @@ fn run(cli: Cli) -> Result<(), ScanError> {
         finished.store(true, Ordering::Relaxed);
         result
     })?;
+    if !cli.no_history {
+        compare_with_history(&mut result);
+    }
 
     if cli.json {
         let text = serde_json::to_string_pretty(&result).expect("a report always turns into JSON");
@@ -193,6 +204,40 @@ fn run(cli: Cli) -> Result<(), ScanError> {
         print!("{}", report::render_text(&result));
     }
     Ok(())
+}
+
+/// Compares the scan with the devices remembered from earlier scans, adds a
+/// finding for each new one, and saves the updated list. Problems with the
+/// history file are reported but never stop the scan.
+fn compare_with_history(report: &mut report::ScanReport) {
+    let Some(path) = history::default_path() else {
+        return;
+    };
+    let mut known = match history::load(&path) {
+        Ok(known) => known,
+        Err(e) => {
+            eprintln!(
+                "Note: couldn't read the saved device list at {} ({e}), so new devices \
+                 can't be flagged this time.",
+                path.display()
+            );
+            return;
+        }
+    };
+    let key = history::network_key(&report.devices, &report.target);
+    let comparison = known.compare_and_update(&key, &report.devices, history::now());
+    report.findings.extend(findings::new_devices(
+        &report.devices,
+        &comparison.new_devices,
+    ));
+    findings::sort(&mut report.findings);
+    report.history = Some(comparison);
+    if let Err(e) = history::save(&path, &known) {
+        eprintln!(
+            "Note: couldn't save the device list to {} ({e}).",
+            path.display()
+        );
+    }
 }
 
 fn print_networks(networks: &[LocalNetwork]) {

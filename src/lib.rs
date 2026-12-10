@@ -31,6 +31,7 @@
 pub mod arp;
 pub mod error;
 pub mod findings;
+pub mod history;
 pub mod maker;
 pub mod names;
 pub mod network;
@@ -106,6 +107,7 @@ pub fn scan(options: ScanOptions) -> Result<ScanReport, ScanError> {
         addresses_checked: hosts.len(),
         seconds: started.elapsed().as_secs_f64(),
         findings: findings::analyze(&devices),
+        history: None,
         devices,
     })
 }
