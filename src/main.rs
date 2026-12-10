@@ -59,13 +59,43 @@ struct Cli {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match run(cli) {
+    let code = match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("netscan: {e}");
             ExitCode::from(2)
         }
+    };
+    // If someone double-clicked netscan.exe, Windows opened a window just for
+    // it and would close that window the moment we finish, before anyone can
+    // read the report. So in that case, wait for Enter first.
+    if started_by_double_click() {
+        eprintln!("\nPress Enter to close this window.");
+        let _ = std::io::stdin().read_line(&mut String::new());
     }
+    code
+}
+
+/// True if this program has a console window all to itself, which on
+/// Windows means it was started by double-clicking, not from PowerShell.
+///
+/// `GetConsoleProcessList` is a function built into Windows that lists the
+/// programs sharing this console window. From PowerShell the list holds
+/// PowerShell and us (2 or more). After a double-click it's only us (1).
+#[cfg(windows)]
+fn started_by_double_click() -> bool {
+    unsafe extern "system" {
+        fn GetConsoleProcessList(process_ids: *mut u32, count: u32) -> u32;
+    }
+    let mut ids = [0u32; 2];
+    // Safety: we pass a real buffer and its true length, as Windows expects.
+    let count = unsafe { GetConsoleProcessList(ids.as_mut_ptr(), ids.len() as u32) };
+    count == 1
+}
+
+#[cfg(not(windows))]
+fn started_by_double_click() -> bool {
+    false
 }
 
 fn run(cli: Cli) -> Result<(), ScanError> {

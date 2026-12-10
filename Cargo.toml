@@ -32,3 +32,11 @@ serde_json = "1"
 [[bin]]
 name = "netscan"
 path = "src/main.rs"
+
+# Settings for `cargo build --release`, the version you hand to other people.
+[profile.release]
+# Optimise across the whole program at once, so the .exe is smaller and faster.
+lto = true
+codegen-units = 1
+# Leave out debugging information, which users don't need.
+strip = true

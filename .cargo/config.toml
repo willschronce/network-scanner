@@ -1,0 +1,8 @@
+# Extra build settings Cargo reads automatically.
+#
+# On Windows, Rust programs normally rely on Microsoft's "Visual C++ runtime"
+# DLL files being installed on the PC. Most PCs have them, but not all.
+# `crt-static` bakes that runtime into netscan.exe itself, so the .exe is one
+# file that runs on any 64-bit Windows 10 or 11 PC with nothing else to install.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
