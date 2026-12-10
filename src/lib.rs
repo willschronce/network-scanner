@@ -32,10 +32,12 @@ pub mod arp;
 pub mod error;
 pub mod findings;
 pub mod history;
+pub mod html;
 pub mod kind;
 pub mod maker;
 pub mod names;
 pub mod network;
+pub mod output;
 pub mod ports;
 pub mod probe;
 pub mod report;
@@ -101,6 +103,8 @@ pub fn scan(options: ScanOptions) -> Result<ScanReport, ScanError> {
     }
 
     Ok(ScanReport {
+        version: env!("CARGO_PKG_VERSION"),
+        scanned_at: history::now(),
         target: options.target.to_string(),
         adapter: options.adapter,
         my_ip: options.me.my_ip,

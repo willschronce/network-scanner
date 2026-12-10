@@ -94,6 +94,10 @@ pub fn classify(devices: &mut [Device]) {
 /// The whole result of one scan.
 #[derive(Debug, Clone, Serialize)]
 pub struct ScanReport {
+    /// The netscan version that made the report.
+    pub version: &'static str,
+    /// When the scan finished, in seconds since 1970.
+    pub scanned_at: u64,
     pub target: String,
     pub adapter: Option<String>,
     pub my_ip: Option<Ipv4Addr>,
@@ -222,10 +226,13 @@ pub fn render_text(report: &ScanReport) -> String {
                 ""
             );
         }
-        if !matches!(
-            d.kind,
-            DeviceKind::Router | DeviceKind::ThisPc | DeviceKind::Unknown
-        ) {
+        let already_said = d.private_mac && d.kind == DeviceKind::PhoneOrTablet;
+        if !already_said
+            && !matches!(
+                d.kind,
+                DeviceKind::Router | DeviceKind::ThisPc | DeviceKind::Unknown
+            )
+        {
             let _ = writeln!(
                 out,
                 "  {:<15}  probably a {}",
@@ -268,6 +275,80 @@ pub fn render_text(report: &ScanReport) -> String {
         "\nA port missing from this list means nothing answered on it during the scan. \
          It doesn't prove a device is safe."
     );
+    out
+}
+
+/// The short summary shown in the console after a scan, when the full
+/// report goes to the results page: the counts, the most serious findings
+/// and what changed.
+pub fn render_summary(report: &ScanReport) -> String {
+    const SHOWN: usize = 5;
+    let mut out = String::new();
+    let count = report.devices.len();
+    let _ = writeln!(
+        out,
+        "Found {count} device{} on {} in {:.1} seconds.",
+        if count == 1 { "" } else { "s" },
+        report.target,
+        report.seconds
+    );
+    if report.findings.is_empty() {
+        let _ = writeln!(
+            out,
+            "Findings: none. Nothing in this scan looks suspicious."
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "Findings: {} high, {} medium, {} low",
+            findings::count(&report.findings, Severity::High),
+            findings::count(&report.findings, Severity::Medium),
+            findings::count(&report.findings, Severity::Low)
+        );
+        for f in report.findings.iter().take(SHOWN) {
+            let _ = writeln!(
+                out,
+                "  {:<6}  {:<15}  {}",
+                f.severity.label(),
+                f.ip.to_string(),
+                f.title
+            );
+        }
+        if report.findings.len() > SHOWN {
+            let _ = writeln!(
+                out,
+                "  ...and {} more in the report.",
+                report.findings.len() - SHOWN
+            );
+        }
+    }
+    if let Some(h) = &report.history {
+        if h.first_scan && h.remembered == 0 {
+            let _ = writeln!(
+                out,
+                "Memory: no hardware addresses were found, so no devices could be remembered."
+            );
+        } else if h.first_scan {
+            let _ = writeln!(
+                out,
+                "Memory: first scan of this network, {} device{} remembered.",
+                h.remembered,
+                if h.remembered == 1 { "" } else { "s" }
+            );
+        } else if h.anything_changed() {
+            let _ = writeln!(
+                out,
+                "Changes since the last scan: {} new, {} gone, {} moved, {} ports opened, {} closed.",
+                h.new_devices.len(),
+                h.gone.len(),
+                h.moved.len(),
+                h.opened.len(),
+                h.closed.len()
+            );
+        } else {
+            let _ = writeln!(out, "Changes since the last scan: none.");
+        }
+    }
     out
 }
 
@@ -456,6 +537,8 @@ mod tests {
     #[test]
     fn the_text_report_mentions_everything_important() {
         let report = ScanReport {
+            version: "0.0.0-test",
+            scanned_at: 1_765_000_000,
             target: "192.168.1.0/24".into(),
             adapter: Some("Wi-Fi".into()),
             my_ip: Some(ip("192.168.1.23")),
@@ -469,6 +552,11 @@ mod tests {
                 known_before: 3,
                 remembered: 4,
                 new_devices: vec![ip("192.168.1.40")],
+                previous_scan: Some(1_764_900_000),
+                gone: vec![],
+                moved: vec![],
+                opened: vec![],
+                closed: vec![],
             }),
             devices: sample(),
         };
@@ -488,6 +576,8 @@ mod tests {
     #[test]
     fn the_json_report_is_valid_json() {
         let report = ScanReport {
+            version: "0.0.0-test",
+            scanned_at: 1_765_000_000,
             target: "192.168.1.0/24".into(),
             adapter: None,
             my_ip: None,

@@ -14,6 +14,9 @@ pub enum ScanError {
     BadPorts(String),
     /// We couldn't work out which network this computer is on.
     NoNetwork(String),
+    /// Something went wrong with netscan's memory of earlier scans, or a
+    /// `netscan label` request couldn't be carried out.
+    Memory(String),
 }
 
 impl fmt::Display for ScanError {
@@ -34,6 +37,7 @@ impl fmt::Display for ScanError {
             ),
             ScanError::BadPorts(why) => write!(f, "{why}"),
             ScanError::NoNetwork(why) => write!(f, "{why}"),
+            ScanError::Memory(why) => write!(f, "{why}"),
         }
     }
 }

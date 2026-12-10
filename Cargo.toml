@@ -39,6 +39,10 @@ serde_json = "1"
 # "TP-Link" for devices that don't give a name.
 oui-data = "0.2"
 
+# Chrono: reads the clock in your own time zone, so reports and saved scans
+# show times like "Dec 10, 3:28 PM" and files get readable names.
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+
 # The program you run is called `netscan`.
 [[bin]]
 name = "netscan"
