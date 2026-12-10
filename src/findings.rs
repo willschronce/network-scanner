@@ -266,13 +266,10 @@ mod tests {
     fn device(ip: &str, mac: Option<&str>) -> Device {
         let mac = mac.map(|m| MacAddr::parse(m).unwrap());
         Device {
-            ip: ip.parse().unwrap(),
             mac,
             maker: mac.and_then(crate::maker::lookup),
-            name: None,
-            role: None,
             private_mac: mac.is_some_and(|m| m.is_randomized()),
-            open_ports: Vec::new(),
+            ..Device::new(ip.parse().unwrap())
         }
     }
 

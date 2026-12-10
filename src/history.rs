@@ -208,13 +208,8 @@ mod tests {
 
     fn device(ip: &str, mac: Option<&str>) -> Device {
         Device {
-            ip: ip.parse().unwrap(),
             mac: mac.map(|m| MacAddr::parse(m).unwrap()),
-            maker: None,
-            name: None,
-            role: None,
-            private_mac: false,
-            open_ports: Vec::new(),
+            ..Device::new(ip.parse().unwrap())
         }
     }
 

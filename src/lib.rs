@@ -32,6 +32,7 @@ pub mod arp;
 pub mod error;
 pub mod findings;
 pub mod history;
+pub mod kind;
 pub mod maker;
 pub mod names;
 pub mod network;
@@ -96,6 +97,7 @@ pub fn scan(options: ScanOptions) -> Result<ScanReport, ScanError> {
         for device in &mut devices {
             device.name = names.get(&device.ip).cloned();
         }
+        report::classify(&mut devices);
     }
 
     Ok(ScanReport {

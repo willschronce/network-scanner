@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::arp::{MacAddr, Neighbor};
 use crate::findings::{self, Finding, Severity};
 use crate::history::Comparison;
+use crate::kind::{self, DeviceKind};
 use crate::maker;
 use crate::ports::{self, Concern};
 use crate::probe::HostProbe;
@@ -43,6 +44,51 @@ pub struct Device {
     /// usually means a phone, tablet or laptop.
     pub private_mac: bool,
     pub open_ports: Vec<OpenPort>,
+    /// A best guess at what the device is (see `kind.rs`).
+    pub kind: DeviceKind,
+    /// The name you gave this device with `netscan label`, if any.
+    pub nickname: Option<String>,
+}
+
+impl Device {
+    /// A device we know only the address of so far.
+    pub fn new(ip: Ipv4Addr) -> Device {
+        Device {
+            ip,
+            mac: None,
+            maker: None,
+            name: None,
+            role: None,
+            private_mac: false,
+            open_ports: Vec::new(),
+            kind: DeviceKind::Unknown,
+            nickname: None,
+        }
+    }
+
+    /// The best name to show for this device: your own name for it, then
+    /// the name it gave the network, then what it probably is.
+    pub fn display_name(&self) -> String {
+        if let Some(nickname) = &self.nickname {
+            return nickname.clone();
+        }
+        match (self.role, &self.name) {
+            (Some(role), Some(name)) => format!("{role} ({name})"),
+            (Some(role), None) => role.to_string(),
+            (None, Some(name)) => name.clone(),
+            (None, None) => match self.kind {
+                DeviceKind::Unknown => "unknown device".to_string(),
+                kind => format!("{} (guess)", kind.label().to_lowercase()),
+            },
+        }
+    }
+}
+
+/// Fills in each device's type. Run again after names or nicknames change.
+pub fn classify(devices: &mut [Device]) {
+    for device in devices {
+        device.kind = kind::guess(device);
+    }
 }
 
 /// The whole result of one scan.
@@ -122,21 +168,17 @@ pub fn build_devices(
         device.private_mac = device.mac.is_some_and(|m| m.is_randomized());
         device.maker = device.mac.and_then(maker::lookup);
     }
-    devices.into_values().collect()
+    let mut devices: Vec<Device> = devices.into_values().collect();
+    classify(&mut devices);
+    devices
 }
 
 /// Finds the entry for `ip`, making an empty one first if it's new.
 /// Devices are keyed by their address as a number so they sort in order.
 fn entry(devices: &mut BTreeMap<u32, Device>, ip: Ipv4Addr) -> &mut Device {
-    devices.entry(u32::from(ip)).or_insert_with(|| Device {
-        ip,
-        mac: None,
-        maker: None,
-        name: None,
-        role: None,
-        private_mac: false,
-        open_ports: Vec::new(),
-    })
+    devices
+        .entry(u32::from(ip))
+        .or_insert_with(|| Device::new(ip))
 }
 
 /// The readable summary printed after a scan.
@@ -162,12 +204,7 @@ pub fn render_text(report: &ScanReport) -> String {
         if count == 1 { "" } else { "s" }
     );
     for d in &report.devices {
-        let label = match (d.role, &d.name) {
-            (Some(role), Some(name)) => format!("{role} ({name})"),
-            (Some(role), None) => role.to_string(),
-            (None, Some(name)) => name.clone(),
-            (None, None) => "unknown device".to_string(),
-        };
+        let label = d.display_name();
         let mac = d.mac.map(|m| m.to_string()).unwrap_or_default();
         let made_by = d.maker.as_deref().unwrap_or("");
         let line = format!(
@@ -183,6 +220,17 @@ pub fn render_text(report: &ScanReport) -> String {
                 out,
                 "  {:<15}  uses a private Wi-Fi address, so probably a phone, tablet or laptop",
                 ""
+            );
+        }
+        if !matches!(
+            d.kind,
+            DeviceKind::Router | DeviceKind::ThisPc | DeviceKind::Unknown
+        ) {
+            let _ = writeln!(
+                out,
+                "  {:<15}  probably a {}",
+                "",
+                d.kind.label().to_lowercase()
             );
         }
         let ports = if d.open_ports.is_empty() {
